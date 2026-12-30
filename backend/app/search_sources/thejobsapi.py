@@ -8,6 +8,11 @@ from app.schemas.search import SearchQuery, SourceFeature
 from app.search_sources.base import SearchSource, SearchSourceError, SourcePage
 
 BASE_URL = 'https://api.thejobsapi.com/v1'
+EMPLOYMENT_TYPES = {
+    **EmploymentType.__members__,
+    'INTERN': EmploymentType.INTERNSHIP,
+    'CONTRACTOR': EmploymentType.CONTRACT,
+}
 
 
 def to_offer(row: object, country: str) -> JobOfferImport | None:
@@ -31,6 +36,11 @@ def to_offer(row: object, country: str) -> JobOfferImport | None:
     if not isinstance(description, str):
         description = None
     types = row.get('employment_types')
+    employment = (
+        next((kind for code, kind in EMPLOYMENT_TYPES.items() if code in types), None)
+        if isinstance(types, list)
+        else None
+    )
     try:
         return JobOfferImport.model_validate(
             {
@@ -38,9 +48,7 @@ def to_offer(row: object, country: str) -> JobOfferImport | None:
                 'company_name': row.get('organization'),
                 'url': row.get('url'),
                 'location': location[:100],
-                'employment_type': next((t for t in EmploymentType if t.name in types), None)
-                if isinstance(types, list)
-                else None,
+                'employment_type': employment,
                 'experience_level': guess_level(str(row.get('title') or ''), description),
                 'description': description[:20_000] if description else None,
                 'deadline': row.get('valid_through'),

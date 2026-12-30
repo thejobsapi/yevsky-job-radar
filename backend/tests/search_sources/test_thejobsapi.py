@@ -7,7 +7,7 @@ from app.models.enums import EmploymentType
 from app.schemas.search import SearchQuery
 from app.search_sources.base import SearchSourceError
 from app.search_sources.registry import build_sources
-from app.search_sources.thejobsapi import TheJobsApiSource
+from app.search_sources.thejobsapi import TheJobsApiSource, to_offer
 
 QUERY = SearchQuery(position='Engineer', country='us', locations=['Austin'])
 
@@ -71,3 +71,26 @@ async def test_errors_never_include_response_text(status: int) -> None:
         with pytest.raises(SearchSourceError, match=f'^The Jobs API answered {status}$'):
             await source.search(QUERY, 10)
         assert not await source.test()
+
+
+@pytest.mark.parametrize(
+    ('code', 'expected'),
+    [
+        ('INTERN', EmploymentType.INTERNSHIP),
+        ('CONTRACTOR', EmploymentType.CONTRACT),
+        ('OTHER', None),
+    ],
+)
+def test_provider_employment_labels(code: str, expected: EmploymentType | None) -> None:
+    offer = to_offer(
+        {
+            'url': 'https://example.invalid/job',
+            'organization': 'Example',
+            'title': 'Engineer',
+            'locations': [{'country': 'US', 'label': 'Austin, TX'}],
+            'employment_types': [code],
+        },
+        'US',
+    )
+    assert offer is not None
+    assert offer.employment_type == expected
